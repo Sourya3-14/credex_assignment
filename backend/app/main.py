@@ -1,16 +1,29 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 
 from app.config import settings
+from app.db import close_pool, init_pool
 from app.limiter import limiter
 from app.routes.workload_routes import router as workload_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await init_pool()
+    try:
+        yield
+    finally:
+        await close_pool()
+
 
 app = FastAPI(
     title="Meterline LLM Cost Optimizer API",
     version="0.1.0",
     description="Plain-English LLM workload intake and deterministic cost optimization engine.",
+    lifespan=lifespan,
 )
 app.state.limiter = limiter
 
