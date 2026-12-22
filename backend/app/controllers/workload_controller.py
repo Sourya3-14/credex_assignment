@@ -1,4 +1,4 @@
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
 
 from app.models.schemas import (
     CalculateRequest,
@@ -10,13 +10,9 @@ from app.services.cost_engine_service import calculate_workload
 from app.services.llm_intake_service import parse_plain_english_workload
 
 
-async def handle_parse_workload(
-    body: ParseWorkloadRequest,
-    request: Request,
-) -> ParseWorkloadResponse:
+async def handle_parse_workload(body: ParseWorkloadRequest) -> ParseWorkloadResponse:
     """Controller for plain-English intake -> structured workload lines."""
-    client_ip = request.client.host if request.client else "127.0.0.1"
-    return await parse_plain_english_workload(body.description, client_ip=client_ip)
+    return await parse_plain_english_workload(body.description)
 
 
 async def handle_calculate(body: CalculateRequest) -> CalculateResponse:

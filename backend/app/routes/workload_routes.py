@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Request
 
+from app.config import settings
 from app.controllers.workload_controller import handle_calculate, handle_parse_workload
+from app.limiter import limiter
 from app.models.schemas import (
     CalculateRequest,
     CalculateResponse,
@@ -12,12 +14,13 @@ router = APIRouter(prefix="/api", tags=["workload"])
 
 
 @router.post("/parse-workload", response_model=ParseWorkloadResponse)
+@limiter.limit(f"{settings.rate_limit_per_hour}/hour")
 async def parse_workload_route(
-    body: ParseWorkloadRequest,
     request: Request,
+    body: ParseWorkloadRequest,
 ) -> ParseWorkloadResponse:
     """Accept plain-English workload text and return structured lines for user review."""
-    return await handle_parse_workload(body, request)
+    return await handle_parse_workload(body)
 
 
 @router.post("/calculate", response_model=CalculateResponse)

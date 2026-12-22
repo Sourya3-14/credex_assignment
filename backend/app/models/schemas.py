@@ -35,6 +35,12 @@ class WorkloadLine(BaseModel):
     inferred_fields: list[str] = Field(default_factory=list)
 
 
+class WorkloadExtraction(BaseModel):
+    """Structured output wrapper enforced on the LLM response."""
+
+    lines: list[WorkloadLine] = Field(..., min_length=1)
+
+
 class ParseWorkloadRequest(BaseModel):
     """Plain-English workload description from the user."""
 

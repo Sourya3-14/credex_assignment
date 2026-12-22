@@ -1,7 +1,10 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 
 from app.config import settings
+from app.limiter import limiter
 from app.routes.workload_routes import router as workload_router
 
 app = FastAPI(
@@ -9,6 +12,21 @@ app = FastAPI(
     version="0.1.0",
     description="Plain-English LLM workload intake and deterministic cost optimization engine.",
 )
+app.state.limiter = limiter
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    """Return graceful fallback response when per-IP rate limit is exceeded."""
+    return JSONResponse(
+        status_code=429,
+        content={
+            "status": "fallback",
+            "lines": [],
+            "message": "Hourly AI intake limit reached for your IP. Please use the manual form.",
+            "model_used": None,
+        },
+    )
 
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 app.add_middleware(
