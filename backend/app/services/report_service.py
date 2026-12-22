@@ -1,8 +1,9 @@
-import json
 import secrets
-import asyncpg
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import settings
+from app.models.db_models import ReportRecord
 from app.models.schemas import (
     CalculateResponse,
     PublicReportResponse,
@@ -14,37 +15,32 @@ from app.services.cost_engine_service import calculate_workload
 from app.services.email_service import send_report_email
 
 
-async def create_report(pool: asyncpg.Pool, body: SaveReportRequest) -> SaveReportResponse:
-    """Compute deterministic cost server-side, persist report to Supabase, and email link."""
+async def create_report(
+    session_maker: async_sessionmaker[AsyncSession],
+    body: SaveReportRequest,
+) -> SaveReportResponse:
+    """Compute deterministic cost server-side, persist via SQLAlchemy ORM, and email link."""
     calculation = calculate_workload(body.lines)
     report_id = secrets.token_urlsafe(8)
-    lines_json = json.dumps([line.model_dump() for line in body.lines])
-    calc_json = calculation.model_dump_json()
 
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            INSERT INTO reports (
-                id, email, company_name, role, spend_band,
-                current_monthly_spend, optimized_monthly_spend,
-                monthly_savings, annual_savings, savings_tier,
-                workload_lines, calculation_result
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb)
-            """,
-            report_id,
-            body.email.strip(),
-            body.company_name.strip() if body.company_name else None,
-            body.role.strip() if body.role else None,
-            body.spend_band.strip() if body.spend_band else None,
-            calculation.current_monthly_spend,
-            calculation.optimized_monthly_spend,
-            calculation.monthly_savings,
-            calculation.annual_savings,
-            calculation.savings_tier,
-            lines_json,
-            calc_json,
-        )
+    record = ReportRecord(
+        id=report_id,
+        email=body.email.strip(),
+        company_name=body.company_name.strip() if body.company_name else None,
+        role=body.role.strip() if body.role else None,
+        spend_band=body.spend_band.strip() if body.spend_band else None,
+        current_monthly_spend=calculation.current_monthly_spend,
+        optimized_monthly_spend=calculation.optimized_monthly_spend,
+        monthly_savings=calculation.monthly_savings,
+        annual_savings=calculation.annual_savings,
+        savings_tier=calculation.savings_tier,
+        workload_lines=[line.model_dump() for line in body.lines],
+        calculation_result=calculation.model_dump(),
+    )
+
+    async with session_maker() as session:
+        session.add(record)
+        await session.commit()
 
     public_url = f"{settings.public_api_url.rstrip('/')}/r/{report_id}"
     email_sent = await send_report_email(
@@ -62,29 +58,27 @@ async def create_report(pool: asyncpg.Pool, body: SaveReportRequest) -> SaveRepo
     )
 
 
-async def get_public_report(pool: asyncpg.Pool, report_id: str) -> PublicReportResponse | None:
-    """Fetch public report fields only (email and company_name are never queried or returned)."""
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            SELECT id, created_at, workload_lines, calculation_result
-            FROM reports
-            WHERE id = $1
-            """,
-            report_id,
-        )
+async def get_public_report(
+    session_maker: async_sessionmaker[AsyncSession],
+    report_id: str,
+) -> PublicReportResponse | None:
+    """Fetch public report fields via SQLAlchemy ORM (email and company_name excluded)."""
+    stmt = select(
+        ReportRecord.id,
+        ReportRecord.created_at,
+        ReportRecord.workload_lines,
+        ReportRecord.calculation_result,
+    ).where(ReportRecord.id == report_id)
+
+    async with session_maker() as session:
+        row = (await session.execute(stmt)).first()
 
     if row is None:
         return None
 
-    raw_lines = row["workload_lines"]
-    raw_calc = row["calculation_result"]
-    lines_data = json.loads(raw_lines) if isinstance(raw_lines, str) else raw_lines
-    calc_data = json.loads(raw_calc) if isinstance(raw_calc, str) else raw_calc
-
     return PublicReportResponse(
-        report_id=row["id"],
-        created_at=row["created_at"].isoformat(),
-        workload_lines=[WorkloadLine.model_validate(item) for item in lines_data],
-        calculation=CalculateResponse.model_validate(calc_data),
+        report_id=row.id,
+        created_at=row.created_at.isoformat(),
+        workload_lines=[WorkloadLine.model_validate(item) for item in row.workload_lines],
+        calculation=CalculateResponse.model_validate(row.calculation_result),
     )

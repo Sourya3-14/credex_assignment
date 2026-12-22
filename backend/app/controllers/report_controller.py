@@ -3,35 +3,35 @@ from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, Response
 
 from app.config import settings
-from app.db import get_pool
+from app.db import get_session_maker
 from app.models.schemas import PublicReportResponse, SaveReportRequest, SaveReportResponse
 from app.services.og_image_service import render_og_image
 from app.services.report_service import create_report, get_public_report
 
 
-def _require_pool():
-    pool = get_pool()
-    if pool is None:
+def _require_session_maker():
+    session_maker = get_session_maker()
+    if session_maker is None:
         raise HTTPException(
             status_code=503,
             detail="Database is not configured. Set DATABASE_URL in backend/.env.",
         )
-    return pool
+    return session_maker
 
 
 async def handle_save_report(body: SaveReportRequest) -> SaveReportResponse:
-    """Save report + lead capture to Supabase Postgres via shared connection pool."""
-    pool = _require_pool()
+    """Save report + lead capture to Supabase Postgres via SQLAlchemy async session pool."""
+    session_maker = _require_session_maker()
     try:
-        return await create_report(pool, body)
+        return await create_report(session_maker, body)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 async def handle_get_public_report(report_id: str) -> PublicReportResponse:
     """Fetch public report JSON (email and company_name stripped)."""
-    pool = _require_pool()
-    report = await get_public_report(pool, report_id)
+    session_maker = _require_session_maker()
+    report = await get_public_report(session_maker, report_id)
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found.")
     return report
