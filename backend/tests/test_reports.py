@@ -1,59 +1,67 @@
 import asyncio
-import json
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from app.controllers import report_controller
 from app.main import app
+from app.models.db_models import ReportRecord
 from app.models.schemas import SaveReportRequest, WorkloadLine
 from app.services import report_service
 
 
-class _FakeConn:
-    def __init__(self, store: dict):
-        self.store = store
+class _FakeExecuteResult:
+    def __init__(self, row):
+        self._row = row
 
-    async def execute(self, query: str, *args):
-        report_id = args[0]
-        self.store[report_id] = {
-            "id": report_id,
-            "created_at": datetime.now(timezone.utc),
-            "email": args[1],
-            "company_name": args[2],
-            "workload_lines": json.loads(args[10]),
-            "calculation_result": json.loads(args[11]),
-        }
-
-    async def fetchrow(self, query: str, report_id: str):
-        row = self.store.get(report_id)
-        if not row:
-            return None
-        # Return only public columns (simulating SQL SELECT id, created_at, workload_lines, calculation_result)
-        return {
-            "id": row["id"],
-            "created_at": row["created_at"],
-            "workload_lines": row["workload_lines"],
-            "calculation_result": row["calculation_result"],
-        }
+    def first(self):
+        return self._row
 
 
-class _AcquireCtx:
-    def __init__(self, conn: _FakeConn):
-        self.conn = conn
+class _FakeAsyncSession:
+    def __init__(self, store: dict[str, ReportRecord]):
+        self._store = store
+        self._pending: list[ReportRecord] = []
+
+    def add(self, record: ReportRecord):
+        self._pending.append(record)
+
+    async def commit(self):
+        for rec in self._pending:
+            if rec.created_at is None:
+                rec.created_at = datetime.now(timezone.utc)
+            self._store[rec.id] = rec
+        self._pending.clear()
+
+    async def execute(self, stmt):
+        # Extract report_id from WHERE clause parameter in SQLAlchemy select()
+        compiled_params = stmt.compile().params
+        report_id = next(iter(compiled_params.values()))
+        rec = self._store.get(report_id)
+        if rec is None:
+            return _FakeExecuteResult(None)
+        # Return only the 4 public columns selected by get_public_report
+        row = SimpleNamespace(
+            id=rec.id,
+            created_at=rec.created_at,
+            workload_lines=rec.workload_lines,
+            calculation_result=rec.calculation_result,
+        )
+        return _FakeExecuteResult(row)
 
     async def __aenter__(self):
-        return self.conn
+        return self
 
     async def __aexit__(self, exc_type, exc, tb):
         return False
 
 
-class _FakePool:
+class _FakeSessionMaker:
     def __init__(self):
-        self.store: dict = {}
+        self.store: dict[str, ReportRecord] = {}
 
-    def acquire(self):
-        return _AcquireCtx(_FakeConn(self.store))
+    def __call__(self):
+        return _FakeAsyncSession(self.store)
 
 
 def _sample_save_request() -> SaveReportRequest:
@@ -80,18 +88,18 @@ def _sample_save_request() -> SaveReportRequest:
 
 
 def test_create_and_get_public_report_strips_pii(monkeypatch):
-    fake_pool = _FakePool()
+    fake_session_maker = _FakeSessionMaker()
 
     async def _fake_email(**kwargs):
         return True
 
     monkeypatch.setattr(report_service, "send_report_email", _fake_email)
 
-    saved = asyncio.run(report_service.create_report(fake_pool, _sample_save_request()))
+    saved = asyncio.run(report_service.create_report(fake_session_maker, _sample_save_request()))
     assert saved.email_sent is True
     assert saved.calculation.monthly_savings > 0
 
-    public = asyncio.run(report_service.get_public_report(fake_pool, saved.report_id))
+    public = asyncio.run(report_service.get_public_report(fake_session_maker, saved.report_id))
     assert public is not None
     dumped = public.model_dump()
     assert "email" not in dumped
@@ -106,14 +114,14 @@ def test_save_report_returns_503_when_db_not_configured():
 
 
 def test_share_page_renders_og_meta_tags_without_pii(monkeypatch):
-    fake_pool = _FakePool()
+    fake_session_maker = _FakeSessionMaker()
 
     async def _fake_email(**kwargs):
         return False
 
     monkeypatch.setattr(report_service, "send_report_email", _fake_email)
-    saved = asyncio.run(report_service.create_report(fake_pool, _sample_save_request()))
-    monkeypatch.setattr(report_controller, "get_pool", lambda: fake_pool)
+    saved = asyncio.run(report_service.create_report(fake_session_maker, _sample_save_request()))
+    monkeypatch.setattr(report_controller, "get_session_maker", lambda: fake_session_maker)
 
     client = TestClient(app)
     res = client.get(f"/r/{saved.report_id}")
@@ -125,14 +133,14 @@ def test_share_page_renders_og_meta_tags_without_pii(monkeypatch):
 
 
 def test_og_image_endpoint_returns_valid_png(monkeypatch):
-    fake_pool = _FakePool()
+    fake_session_maker = _FakeSessionMaker()
 
     async def _fake_email(**kwargs):
         return False
 
     monkeypatch.setattr(report_service, "send_report_email", _fake_email)
-    saved = asyncio.run(report_service.create_report(fake_pool, _sample_save_request()))
-    monkeypatch.setattr(report_controller, "get_pool", lambda: fake_pool)
+    saved = asyncio.run(report_service.create_report(fake_session_maker, _sample_save_request()))
+    monkeypatch.setattr(report_controller, "get_session_maker", lambda: fake_session_maker)
 
     client = TestClient(app)
     res = client.get(f"/api/og/{saved.report_id}")
@@ -142,8 +150,8 @@ def test_og_image_endpoint_returns_valid_png(monkeypatch):
 
 
 def test_get_public_report_404_when_not_found(monkeypatch):
-    fake_pool = _FakePool()
-    monkeypatch.setattr(report_controller, "get_pool", lambda: fake_pool)
+    fake_session_maker = _FakeSessionMaker()
+    monkeypatch.setattr(report_controller, "get_session_maker", lambda: fake_session_maker)
 
     client = TestClient(app)
     res = client.get("/api/reports/does-not-exist")
