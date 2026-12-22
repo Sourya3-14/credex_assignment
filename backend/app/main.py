@@ -7,6 +7,7 @@ from slowapi.errors import RateLimitExceeded
 from app.config import settings
 from app.db import close_pool, init_pool
 from app.limiter import limiter
+from app.routes.report_routes import router as report_router
 from app.routes.workload_routes import router as workload_router
 
 
@@ -51,6 +52,7 @@ app.add_middleware(
 )
 
 app.include_router(workload_router)
+app.include_router(report_router)
 
 
 @app.get("/health")

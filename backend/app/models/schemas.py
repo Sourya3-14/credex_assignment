@@ -110,3 +110,31 @@ class CalculateResponse(BaseModel):
     meterline_discount_pct: float = 20.0
     lever_totals: LeverBreakdown
     lines: list[LineCalculationResult]
+
+
+class SaveReportRequest(BaseModel):
+    """Post-results lead capture + workload snapshot to save."""
+
+    email: str = Field(..., min_length=5, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    company_name: str | None = Field(default=None, max_length=120)
+    role: str | None = Field(default=None, max_length=80)
+    spend_band: str | None = Field(default=None, max_length=60)
+    lines: list[WorkloadLine] = Field(..., min_length=1, max_length=20)
+
+
+class SaveReportResponse(BaseModel):
+    """Response after saving a report and sending transactional email."""
+
+    report_id: str
+    public_url: str
+    email_sent: bool
+    calculation: CalculateResponse
+
+
+class PublicReportResponse(BaseModel):
+    """Public shareable report with PII (email, company_name) stripped."""
+
+    report_id: str
+    created_at: str
+    workload_lines: list[WorkloadLine]
+    calculation: CalculateResponse
