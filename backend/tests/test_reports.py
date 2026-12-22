@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 
+from app.controllers import report_controller
 from app.main import app
 from app.models.schemas import SaveReportRequest, WorkloadLine
 from app.services import report_service
@@ -102,3 +103,48 @@ def test_save_report_returns_503_when_db_not_configured():
     client = TestClient(app)
     res = client.post("/api/reports", json=_sample_save_request().model_dump())
     assert res.status_code == 503
+
+
+def test_share_page_renders_og_meta_tags_without_pii(monkeypatch):
+    fake_pool = _FakePool()
+
+    async def _fake_email(**kwargs):
+        return False
+
+    monkeypatch.setattr(report_service, "send_report_email", _fake_email)
+    saved = asyncio.run(report_service.create_report(fake_pool, _sample_save_request()))
+    monkeypatch.setattr(report_controller, "get_pool", lambda: fake_pool)
+
+    client = TestClient(app)
+    res = client.get(f"/r/{saved.report_id}")
+    assert res.status_code == 200
+    assert 'property="og:image"' in res.text
+    assert 'name="twitter:card" content="summary_large_image"' in res.text
+    assert "founder@acme.ai" not in res.text
+    assert "Acme AI" not in res.text
+
+
+def test_og_image_endpoint_returns_valid_png(monkeypatch):
+    fake_pool = _FakePool()
+
+    async def _fake_email(**kwargs):
+        return False
+
+    monkeypatch.setattr(report_service, "send_report_email", _fake_email)
+    saved = asyncio.run(report_service.create_report(fake_pool, _sample_save_request()))
+    monkeypatch.setattr(report_controller, "get_pool", lambda: fake_pool)
+
+    client = TestClient(app)
+    res = client.get(f"/api/og/{saved.report_id}")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "image/png"
+    assert res.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_get_public_report_404_when_not_found(monkeypatch):
+    fake_pool = _FakePool()
+    monkeypatch.setattr(report_controller, "get_pool", lambda: fake_pool)
+
+    client = TestClient(app)
+    res = client.get("/api/reports/does-not-exist")
+    assert res.status_code == 404
