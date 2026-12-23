@@ -1,0 +1,15 @@
+# Build Log
+
+## Day 1 — 2026-12-21
+**Hours worked:** 5
+**Shipped today:** Verified live pricing across 6 providers in `PRICING_SOURCES.md` and task-level quality tiers in `MODEL_TIERS.md`. Finalized `ARCHITECTURE.md` for React (Vite + TypeScript) + FastAPI + Supabase PostgreSQL. Scaffolded the FastAPI MVC backend (`backend/app/`), Pydantic schemas, deterministic sequential cost engine, Gemini plain-English intake with fallback, and 10 unit tests (`pytest`).
+**Learned:** Separating the deterministic cost engine from the LLM intake keeps math 100% testable and prevents double-counting across downgrade, caching, batch, routing, and committed-capacity levers. Also confirmed that FastAPI needs to serve SSR `<meta>` tags on `/r/{id}` because social crawlers don't execute client-side React.
+**Stuck on:** `pydantic-settings` initially couldn't find `backend/.env` when running commands from the repo root, and `pytest` couldn't resolve `app.*` imports—fixed both with an explicit `Path(__file__).resolve().parent.parent / ".env"` in `config.py` and `pythonpath = .` in `pytest.ini`.
+**Tomorrow:** Replace the custom rate limiter with `slowapi`, switch LLM intake to LangChain structured output, and build Supabase persistence, Resend email, and dynamic Open Graph image generation.
+
+## Day 2 — 2026-12-22
+**Hours worked:** 5
+**Shipped today:** Switched per-IP rate limiting to `slowapi` (`10/hour` on intake, `5/hour` on report saves) and migrated Gemini intake to LangChain (`ChatGoogleGenerativeAI.with_structured_output`). Built `POST /api/reports` with Resend transactional emails, `GET /api/reports/{id}` with PII stripped, SSR Open Graph tags on `/r/{id}`, and a dynamic `1200×630` PNG generator using Pillow on `/api/og/{id}`. Migrated database access from raw `asyncpg` queries to SQLAlchemy 2.0 Async ORM (`ReportRecord`) with connection pooling (`statement_cache_size=0` for Supabase PgBouncer) and auto-schema creation on startup; expanded the test suite to 17 passing tests.
+**Learned:** `asyncpg` with Supabase's PgBouncer transaction pooler requires `statement_cache_size=0`, and SQLAlchemy's `Base.metadata.create_all` inside FastAPI's `lifespan` eliminates manual SQL schema scripts while keeping typed ORM safety.
+**Stuck on:** Needed to structure the LangChain output as a Pydantic `BaseModel` wrapper (`WorkloadExtraction`) rather than a bare `list[WorkloadLine]` so Gemini's structured output schema validation worked reliably.
+**Tomorrow:** Scaffold the React (Vite + TypeScript) + Tailwind + shadcn/ui frontend and wire up the plain-English intake, reviewable workload form, and results view.
