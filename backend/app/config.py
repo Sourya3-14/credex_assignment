@@ -9,7 +9,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
-    llm_timeout_seconds: float = 8.0
+    llm_timeout_seconds: float = 12.0
     daily_llm_spend_cap_usd: float = 4.50
     max_intake_chars: int = 2000
     rate_limit_per_hour: int = 10

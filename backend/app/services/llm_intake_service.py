@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from datetime import date
 from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import TypeAdapter, ValidationError
@@ -8,6 +9,7 @@ from app.config import settings
 from app.models.catalog import MODEL_BY_ID
 from app.models.schemas import ParseWorkloadResponse, WorkloadExtraction, WorkloadLine
 
+logger = logging.getLogger(__name__)
 _WORKLOAD_LIST_ADAPTER = TypeAdapter(list[WorkloadLine])
 
 # Daily LLM spend guard (USD)
@@ -49,12 +51,13 @@ def validate_llm_json(raw_text: str) -> list[WorkloadLine]:
 
 
 def _build_structured_llm():
+    # Google GenAI API requires server-side request deadline >= 10s
+    api_timeout = max(10.0, settings.llm_timeout_seconds)
     llm = ChatGoogleGenerativeAI(
         model=settings.gemini_model,
         google_api_key=settings.gemini_api_key,
-        temperature=0.1,
         max_output_tokens=800,
-        timeout=settings.llm_timeout_seconds,
+        timeout=api_timeout,
     )
     return llm.with_structured_output(WorkloadExtraction)
 
@@ -98,7 +101,8 @@ async def parse_plain_english_workload(description: str) -> ParseWorkloadRespons
             status="fallback",
             message="AI intake timed out. Please use the manual form.",
         )
-    except (ValidationError, ValueError, Exception):
+    except (ValidationError, ValueError, Exception) as exc:
+        logger.warning("LLM intake fallback triggered: %s: %s", type(exc).__name__, exc)
         return ParseWorkloadResponse(
             status="fallback",
             message="AI intake could not parse your description. Please use the manual form.",
