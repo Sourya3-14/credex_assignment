@@ -13,3 +13,10 @@
 **Learned:** `asyncpg` with Supabase's PgBouncer transaction pooler requires `statement_cache_size=0`, and SQLAlchemy's `Base.metadata.create_all` inside FastAPI's `lifespan` eliminates manual SQL schema scripts while keeping typed ORM safety.
 **Stuck on:** Needed to structure the LangChain output as a Pydantic `BaseModel` wrapper (`WorkloadExtraction`) rather than a bare `list[WorkloadLine]` so Gemini's structured output schema validation worked reliably.
 **Tomorrow:** Scaffold the React (Vite + TypeScript) + Tailwind + shadcn/ui frontend and wire up the plain-English intake, reviewable workload form, and results view.
+
+## Day 3 — 2026-12-23
+**Hours worked:** 4
+**Shipped today:** Created `BUILD_LOG.md` for Days 1–2, fixed the LangChain `ChatGoogleGenerativeAI` 8s deadline rejection (`400 INVALID_ARGUMENT`) by enforcing `>= 10s` API deadline, and built the full React + TypeScript + Tailwind CSS frontend (**TokenTrim by Meterline**): plain-English intake, multi-line reviewable workload form with `Inferred` badges, `localStorage` persistence, sequential lever chart, results breakdown with `> $1,000/mo` and `< $50/mo` handling, post-results lead capture, and `/r/:id` public report view. Verified with `tsc && vite build` (`78.08 kB` gzip).
+**Learned:** Google's GenAI SDK forwards `timeout` as a server-side deadline header and rejects values under `10s`, unlike `httpx`'s client-only socket timeout. Also confirmed that `npm create vite` without explicit React flags can scaffold a `vanilla-ts` base, so verifying `package.json` and `tsconfig.json` early saves debugging time.
+**Stuck on:** `AI intake could not parse your description` was silently swallowed by a broad `except` block until we reproduced the live call and surfaced the `400 INVALID_ARGUMENT` deadline message; added structured warning logs so future fallbacks are immediately diagnosable.
+**Tomorrow:** Add GitHub Actions CI (`.github/workflows/ci.yml`), `TESTS.md`, `PROMPTS.md`, and start the entrepreneurial docs (`GTM.md`, `UNIT_ECONOMICS.md`, `LANDING_COPY.md`, `METRICS.md`).
