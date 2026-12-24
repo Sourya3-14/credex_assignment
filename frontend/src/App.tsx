@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Zap } from 'lucide-react';
 import { calculateCosts, getPublicReport, parseWorkload } from './api/client';
+import { CsvImportCard } from './components/CsvImportCard';
 import { PlainEnglishIntake } from './components/PlainEnglishIntake';
 import { ResultsView } from './components/ResultsView';
 import { WorkloadForm } from './components/WorkloadForm';
@@ -183,6 +184,14 @@ export function App() {
               onParse={handleParse}
               loading={parsing}
               fallbackMessage={fallbackMessage}
+            />
+
+            <CsvImportCard
+              onImport={(importedLines) => {
+                setLines(importedLines);
+                setReviewNotice(true);
+                setResult(null);
+              }}
             />
 
             <WorkloadForm
