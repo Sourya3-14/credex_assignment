@@ -20,3 +20,10 @@
 **Learned:** Google's GenAI SDK forwards `timeout` as a server-side deadline header and rejects values under `10s`, unlike `httpx`'s client-only socket timeout. Also confirmed that `npm create vite` without explicit React flags can scaffold a `vanilla-ts` base, so verifying `package.json` and `tsconfig.json` early saves debugging time.
 **Stuck on:** `AI intake could not parse your description` was silently swallowed by a broad `except` block until we reproduced the live call and surfaced the `400 INVALID_ARGUMENT` deadline message; added structured warning logs so future fallbacks are immediately diagnosable.
 **Tomorrow:** Add GitHub Actions CI (`.github/workflows/ci.yml`), `TESTS.md`, `PROMPTS.md`, and start the entrepreneurial docs (`GTM.md`, `UNIT_ECONOMICS.md`, `LANDING_COPY.md`, `METRICS.md`).
+
+## Day 4 — 2026-12-24
+**Hours worked:** 2
+**Shipped today:** Reviewed all 6 MVP features against the assignment brief and implemented Bonus 2 (Usage CSV Import): added `csvImport.ts` for browser-side parsing and per-model aggregation of OpenAI/Anthropic usage exports, built `CsvImportCard.tsx` with a one-click sample CSV download, and wired it into `App.tsx`. Verified production build (`tsc && vite build`, `79.90 kB` gzip).
+**Learned:** Console CSV exports from OpenAI (`n_context_tokens_total`, `n_generated_tokens_total`) and Anthropic (`input_tokens`, `cache_read_input_tokens`, `output_tokens`) use different header names and dated model IDs, so normalizing headers and mapping model prefixes client-side keeps the import zero-backend and private.
+**Stuck on:** Evaluated Bonus 1 (Live spot-check) and confirmed it requires paid keys across multiple providers, so skipped it to stay cost-safe and focused on free, high-value bonus features.
+**Tomorrow:** Implement the embeddable `<script>` widget (`widget.js` + `?embed=true`), add GitHub Actions CI (`.github/workflows/ci.yml`), and write the required engineering and entrepreneurial docs (`TESTS.md`, `PROMPTS.md`, `GTM.md`, `UNIT_ECONOMICS.md`).
