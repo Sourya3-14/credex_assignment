@@ -27,3 +27,10 @@
 **Learned:** Console CSV exports from OpenAI (`n_context_tokens_total`, `n_generated_tokens_total`) and Anthropic (`input_tokens`, `cache_read_input_tokens`, `output_tokens`) use different header names and dated model IDs, so normalizing headers and mapping model prefixes client-side keeps the import zero-backend and private.
 **Stuck on:** Evaluated Bonus 1 (Live spot-check) and confirmed it requires paid keys across multiple providers, so skipped it to stay cost-safe and focused on free, high-value bonus features.
 **Tomorrow:** Implement the embeddable `<script>` widget (`widget.js` + `?embed=true`), add GitHub Actions CI (`.github/workflows/ci.yml`), and write the required engineering and entrepreneurial docs (`TESTS.md`, `PROMPTS.md`, `GTM.md`, `UNIT_ECONOMICS.md`).
+
+## Day 5 — 2026-12-25
+**Hours worked:** 3
+**Shipped today:** Built Bonus 3 (Price-Change Alerts) using OpenRouter's free public Models API (`https://openrouter.ai/api/v1/models`): added `last_price_checked_at` to `ReportRecord`, implemented a daily 00:00 UTC price-diff check with a 10-reports/hour batch sweep (`price_alert_service.py`) and Resend alert emails, plus a protected `POST /api/admin/price-alerts` endpoint. Created `start-app.bat` to launch both FastAPI and Vite together, and expanded `pytest` to 20 passing tests.
+**Learned:** Re-running every saved report at once does not scale and risks hitting Resend rate limits; checking OpenRouter once at 00:00 UTC and sweeping only 10 oldest-checked reports per hour when a price actually changed keeps DB and CPU load flat.
+**Stuck on:** Needed to pass `catalog_override` into `calculate_workload` cleanly so background price checks never mutate the global `MODEL_CATALOG` used by live user requests.
+**Tomorrow:** Implement Bonus 4 (embeddable `<script>` widget), add `.github/workflows/ci.yml`, complete `README.md`, `TESTS.md`, `PROMPTS.md`, `RETRO.md`, and the entrepreneurial docs, then deploy live.
