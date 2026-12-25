@@ -18,10 +18,10 @@ def _monthly_token_cost(spec: ModelSpec, line: WorkloadLine) -> float:
     return input_cost + output_cost
 
 
-def _eligible_models(line: WorkloadLine) -> list[ModelSpec]:
+def _eligible_models(line: WorkloadLine, catalog: list[ModelSpec]) -> list[ModelSpec]:
     allowed = ALLOWED_TIERS_BY_REQUIREMENT[line.quality_requirement]
     candidates = [
-        m for m in MODEL_CATALOG if m.task_tiers and m.task_tiers[line.task_type] in allowed
+        m for m in catalog if m.task_tiers and m.task_tiers[line.task_type] in allowed
     ]
     return sorted(candidates, key=lambda m: _monthly_token_cost(m, line))
 
@@ -40,21 +40,27 @@ def _prompt_caching_savings(spec: ModelSpec, line: WorkloadLine) -> float:
     return max(0.0, base_cost - cached_cost)
 
 
-def _cheapest_small_model(line: WorkloadLine) -> ModelSpec | None:
-    small_models = [m for m in MODEL_CATALOG if m.tier_class == "small"]
+def _cheapest_small_model(line: WorkloadLine, catalog: list[ModelSpec]) -> ModelSpec | None:
+    small_models = [m for m in catalog if m.tier_class == "small"]
     if not small_models:
         return None
     return min(small_models, key=lambda m: _monthly_token_cost(m, line))
 
 
-def calculate_line(line: WorkloadLine) -> LineCalculationResult:
+def calculate_line(
+    line: WorkloadLine,
+    catalog_override: list[ModelSpec] | None = None,
+    by_id_override: dict[str, ModelSpec] | None = None,
+) -> LineCalculationResult:
     """Apply optimization levers sequentially so savings are never double-counted."""
-    current_spec = MODEL_BY_ID.get(line.model)
+    catalog = catalog_override or MODEL_CATALOG
+    by_id = by_id_override or MODEL_BY_ID
+    current_spec = by_id.get(line.model)
     if current_spec is None:
         raise ValueError(f"Unknown model: {line.model}")
 
     current_cost = _monthly_token_cost(current_spec, line)
-    eligible = _eligible_models(line)
+    eligible = _eligible_models(line, catalog)
     recommended = eligible[0] if eligible else current_spec
 
     # Never recommend a more expensive model than the user already runs
@@ -80,7 +86,7 @@ def calculate_line(line: WorkloadLine) -> LineCalculationResult:
     # 4. Routing (30% easy requests -> cheapest small model, only if not already small)
     routing_savings = 0.0
     if recommended.tier_class != "small":
-        small_model = _cheapest_small_model(line)
+        small_model = _cheapest_small_model(line, catalog)
         if small_model is not None:
             small_cost = _monthly_token_cost(small_model, line)
             if small_cost < remaining:
@@ -142,9 +148,16 @@ def calculate_line(line: WorkloadLine) -> LineCalculationResult:
     )
 
 
-def calculate_workload(lines: list[WorkloadLine]) -> CalculateResponse:
+def calculate_workload(
+    lines: list[WorkloadLine],
+    catalog_override: list[ModelSpec] | None = None,
+    by_id_override: dict[str, ModelSpec] | None = None,
+) -> CalculateResponse:
     """Calculate deterministic savings across all workload lines."""
-    results = [calculate_line(line) for line in lines]
+    results = [
+        calculate_line(line, catalog_override=catalog_override, by_id_override=by_id_override)
+        for line in lines
+    ]
 
     current_total = round(sum(r.current_monthly_cost for r in results), 2)
     optimized_total = round(sum(r.optimized_monthly_cost for r in results), 2)

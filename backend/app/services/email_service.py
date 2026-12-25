@@ -45,3 +45,42 @@ async def send_report_email(
     except Exception:
         # Never fail report creation if email delivery has a transient error
         return False
+
+
+async def send_price_alert_email(
+    to_email: str,
+    report_url: str,
+    old_savings: float,
+    new_savings: float,
+) -> bool:
+    """Notify user when provider price changes shift their monthly savings."""
+    if not settings.resend_api_key or settings.resend_api_key.startswith("re_your_"):
+        return False
+
+    resend.api_key = settings.resend_api_key
+    subject = f"LLM Price Update: Your potential savings changed to ${new_savings:,.0f}/mo"
+    html = f"""
+    <div style="font-family: sans-serif; max-width: 560px; margin: 0 auto; color: #111827;">
+      <h2>Provider Prices Changed for Your LLM Stack</h2>
+      <p>Your estimated monthly savings updated from <strong>${old_savings:,.2f}/mo</strong> to <strong>${new_savings:,.2f}/mo</strong>.</p>
+      <p style="margin: 24px 0;">
+        <a href="{report_url}" style="background: #0f766e; color: #ffffff; padding: 12px 20px; text-decoration: none; border-radius: 6px; font-weight: 600;">
+          View Updated Report
+        </a>
+      </p>
+    </div>
+    """
+
+    try:
+        await asyncio.to_thread(
+            resend.Emails.send,
+            {
+                "from": settings.resend_from_email,
+                "to": [to_email],
+                "subject": subject,
+                "html": html,
+            },
+        )
+        return True
+    except Exception:
+        return False

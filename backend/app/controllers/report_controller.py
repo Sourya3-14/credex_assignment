@@ -6,6 +6,7 @@ from app.config import settings
 from app.db import get_session_maker
 from app.models.schemas import PublicReportResponse, SaveReportRequest, SaveReportResponse
 from app.services.og_image_service import render_og_image
+from app.services.price_alert_service import run_price_alert_batch
 from app.services.report_service import create_report, get_public_report
 
 
@@ -100,3 +101,11 @@ async def handle_get_og_image(report_id: str) -> Response:
         media_type="image/png",
         headers={"Cache-Control": "public, max-age=86400, immutable"},
     )
+
+
+async def handle_run_price_alerts(admin_secret: str | None, batch_size: int) -> dict[str, int]:
+    """Run one bounded batch (default 20) of price-change checks on saved reports."""
+    if not settings.admin_secret or admin_secret != settings.admin_secret:
+        raise HTTPException(status_code=403, detail="Invalid or missing X-Admin-Secret.")
+    session_maker = _require_session_maker()
+    return await run_price_alert_batch(session_maker, batch_size=batch_size)

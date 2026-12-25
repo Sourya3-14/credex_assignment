@@ -26,3 +26,6 @@ class ReportRecord(Base):
     savings_tier: Mapped[str] = mapped_column(Text, nullable=False)
     workload_lines: Mapped[list] = mapped_column(JSONB, nullable=False)
     calculation_result: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    last_price_checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True, nullable=False
+    )

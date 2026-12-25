@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     resend_from_email: str = "Meterline Optimizer <onboarding@resend.dev>"
     public_app_url: str = "http://localhost:5173"
     public_api_url: str = "http://localhost:8000"
+    admin_secret: str = ""
 
     model_config = SettingsConfigDict(env_file=_BACKEND_ENV, env_file_encoding="utf-8", extra="ignore")
 
