@@ -46,7 +46,7 @@ async def og_image_route(report_id: str) -> Response:
 @router.post("/api/admin/price-alerts")
 async def price_alerts_route(
     x_admin_secret: str | None = Header(default=None),
-    batch_size: int = Query(default=20, ge=1, le=50),
+    batch_size: int = Query(default=10, ge=1, le=50),
 ) -> dict[str, int]:
     """Re-run a bounded batch of saved reports against live OpenRouter pricing."""
     return await handle_run_price_alerts(x_admin_secret, batch_size)

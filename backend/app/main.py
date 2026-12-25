@@ -5,18 +5,24 @@ from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 
 from app.config import settings
-from app.db import close_pool, init_pool
+from app.db import close_pool, get_session_maker, init_pool
 from app.limiter import limiter
 from app.routes.report_routes import router as report_router
 from app.routes.workload_routes import router as workload_router
+from app.services.price_alert_service import (
+    start_price_alert_scheduler,
+    stop_price_alert_scheduler,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_pool()
+    start_price_alert_scheduler(get_session_maker())
     try:
         yield
     finally:
+        await stop_price_alert_scheduler()
         await close_pool()
 
 

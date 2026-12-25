@@ -123,3 +123,11 @@ def test_price_alert_batch_limits_count_and_emails_only_significant_changes(monk
     assert summary["updated"] == 2
     assert summary["emailed"] == 2
     assert set(emailed_to) == {"r1@acme.ai", "r2@acme.ai"}
+
+
+def test_has_price_changed_detects_diffs_only():
+    same = {"gpt-6.2-sol": replace(MODEL_BY_ID["gpt-6.2-sol"])}
+    assert price_alert_service._has_price_changed(same) is False
+
+    dropped = {"gpt-6.2-sol": replace(MODEL_BY_ID["gpt-6.2-sol"], input_per_1m=1.00)}
+    assert price_alert_service._has_price_changed(dropped) is True
